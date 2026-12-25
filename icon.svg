@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="천자문 한자 공부방">
+  <rect width="512" height="512" rx="104" fill="#faf8f3"/>
+  <rect x="88" y="88" width="336" height="336" rx="44" fill="#b91c1c"/>
+  <rect x="104" y="104" width="304" height="304" rx="32" fill="none" stroke="#fff8f2" stroke-width="12" opacity="0.9"/>
+  <text x="256" y="270" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif CJK KR','Noto Serif KR','Nanum Myeongjo',serif" font-size="236" font-weight="700" fill="#fff8f2">文</text>
+</svg>

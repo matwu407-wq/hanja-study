@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>천자문 한자 공부방</title>
+  <meta name="description" content="9급·8급·7급 한자를 카드로 배우고, 획순 받아쓰기와 4지선다 문제로 익히는 한자 공부방. 진도는 내 브라우저에만 저장돼요." />
+  <meta name="theme-color" content="#faf8f3" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js" defer></script>
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
+  <header class="site-header">
+    <div class="brand-row">
+      <div class="seal-mark" aria-hidden="true">文</div>
+      <div class="brand-text">
+        <h1>천자문 한자 공부방</h1>
+        <p class="tagline">카드로 배우고 · 획순으로 쓰고 · 문제로 확인해요</p>
+      </div>
+    </div>
+
+    <nav class="grade-tabs" id="gradeTabs" role="tablist" aria-label="급수 선택"></nav>
+
+    <section class="progress-panel" aria-label="학습 진도">
+      <div class="progress-stats" id="progressStats"></div>
+      <div class="progress-track" id="progressBarWrap" role="progressbar" aria-label="학습 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="progressBar"></span>
+      </div>
+      <p class="progress-note" id="progressNote"></p>
+    </section>
+  </header>
+
+  <main id="main">
+    <div class="control-row">
+      <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="공부 방법"></div>
+      <button type="button" class="tz-toggle" id="tzToggle" aria-pressed="false" title="천자문에 나오는 글자만 모아 보기">
+        <span class="tz-seal" aria-hidden="true">千</span>
+        <span id="tzToggleLabel">천자문 글자만</span>
+        <span class="tz-count" id="tzCount">0</span>
+      </button>
+    </div>
+    <p class="grade-subtitle" id="gradeSubtitle"></p>
+
+    <!-- ① 모양·이름 배우기 -->
+    <section id="viewLearn" class="view" aria-labelledby="learnHeading">
+      <div class="view-head">
+        <h2 id="learnHeading">모양·이름 배우기</h2>
+        <div class="legend" aria-label="학습 상태 안내">
+          <span><i class="dot un"></i>학습 전</span>
+          <span><i class="dot ing"></i>진행</span>
+          <span><i class="dot done"></i>완료</span>
+        </div>
+      </div>
+      <p class="view-hint">글자를 눌러 훈·음, 부수, 획수, 대표 단어와 획순 시범을 확인하세요.</p>
+      <div class="char-grid" id="charGrid"></div>
+      <p class="empty-note" id="learnEmpty" hidden></p>
+    </section>
+
+    <!-- ② 획순 받아쓰기 -->
+    <section id="viewWrite" class="view" hidden aria-labelledby="writeHeading">
+      <div class="view-head">
+        <h2 id="writeHeading">획순 받아쓰기</h2>
+        <div class="segmented" id="writeModeSeg" role="group" aria-label="쓰기 모드">
+          <button type="button" data-guide="1" class="active">따라쓰기</button>
+          <button type="button" data-guide="0">받아쓰기</button>
+        </div>
+      </div>
+
+      <div class="write-layout">
+        <div class="write-topbar">
+          <button type="button" class="nav-btn" id="writePrev" aria-label="이전 글자">‹</button>
+          <div class="write-prompt" id="writePrompt">
+            <span class="write-pos" id="writePos"></span>
+            <div class="write-question" id="writeQuestion"></div>
+          </div>
+          <button type="button" class="nav-btn" id="writeNext" aria-label="다음 글자">›</button>
+        </div>
+        <p class="write-instruction" id="writeInstruction"></p>
+
+        <div class="practice-wrap">
+          <div class="practice-grid" id="practiceGrid">
+            <div class="writer-target" id="writeCanvas"></div>
+            <div class="feedback-flash" id="feedbackFlash" aria-hidden="true"></div>
+            <div class="feedback-pulse" id="feedbackPulse" aria-hidden="true"></div>
+          </div>
+
+          <div class="write-side">
+            <div class="write-stats">
+              <div><span>획 진행</span><strong id="writeStrokeProgress">0 / 0획</strong></div>
+              <div><span>오답</span><strong id="writeMistakes">0회</strong></div>
+            </div>
+            <p class="write-message" id="writeMessage" aria-live="polite">첫 획을 써 보세요!</p>
+            <div class="write-buttons">
+              <button type="button" class="btn" id="btnDemo">▶ 시범 보기</button>
+              <button type="button" class="btn" id="btnHint">힌트 1획</button>
+              <button type="button" class="btn" id="btnRetry">지우고 다시 쓰기</button>
+              <button type="button" class="btn" id="btnGuide" aria-pressed="true">가이드 ON</button>
+              <button type="button" class="btn" id="btnSpeakWrite">🔊 들려주기</button>
+            </div>
+            <div class="write-result" id="writeResult" hidden>
+              <p id="writeResultText"></p>
+              <div class="write-result-actions">
+                <button type="button" class="btn primary" id="btnNextChar">다음 한자 →</button>
+                <button type="button" class="btn" id="btnAgain">다시 쓰기</button>
+              </div>
+            </div>
+            <p class="write-note">틀린 획은 빨갛게 알리고, 같은 획을 두 번 틀리면 올바른 획을 반짝여 보여 드려요.</p>
+          </div>
+        </div>
+
+        <div class="char-strip" id="writeStrip" aria-label="글자 선택"></div>
+      </div>
+    </section>
+
+    <!-- ③ 객관식 문제 -->
+    <section id="viewQuiz" class="view" hidden aria-labelledby="quizHeading">
+      <div class="quiz-start" id="quizStart">
+        <div class="view-head">
+          <h2 id="quizHeading">객관식 문제</h2>
+        </div>
+        <p class="view-hint">현재 탭의 한자에서 10문제가 나와요. 맞히면 초록, 틀리면 빨강으로 바로 알려 드려요.</p>
+
+        <div class="quiz-type-row">
+          <span class="row-label">문제 유형</span>
+          <div class="segmented" id="quizTypeSeg" role="group" aria-label="문제 유형">
+            <button type="button" data-type="h2n">한자 → 훈·음</button>
+            <button type="button" data-type="n2h">훈·음 → 한자</button>
+            <button type="button" data-type="mix" class="active">혼합</button>
+          </div>
+        </div>
+
+        <div class="quiz-start-actions">
+          <button type="button" class="btn primary big" id="btnQuizStart">10문제 풀기</button>
+          <button type="button" class="btn" id="btnQuizRetry" hidden>틀린 문제 다시 풀기</button>
+        </div>
+
+        <div class="wrong-note" id="wrongNote" hidden></div>
+        <p class="quiz-best" id="quizBest"></p>
+      </div>
+
+      <div class="quiz-play" id="quizPlay" hidden>
+        <div class="quiz-progress-row">
+          <span id="quizCounter">문제 1 / 10</span>
+          <span id="quizScoreLive">맞힌 문제 0 · 연속 0</span>
+        </div>
+        <div class="quiz-card">
+          <p class="quiz-ask" id="quizAsk"></p>
+          <div class="quiz-prompt" id="quizPrompt"></div>
+          <div class="quiz-options" id="quizOptions"></div>
+          <div class="quiz-feedback" id="quizFeedback" hidden aria-live="polite"></div>
+          <div class="quiz-next-row" id="quizNextRow" hidden>
+            <button type="button" class="btn primary" id="btnQuizNext">다음 문제 →</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="quiz-result" id="quizResult" hidden>
+        <div class="result-card">
+          <p class="result-eyebrow">라운드 결과</p>
+          <div class="result-score" id="resultScore"></div>
+          <p class="result-msg" id="resultMsg"></p>
+          <div class="result-wrong" id="resultWrong" hidden></div>
+          <div class="result-actions">
+            <button type="button" class="btn primary" id="btnResultRetryWrong" hidden>틀린 문제 다시 풀기</button>
+            <button type="button" class="btn" id="btnResultAgain">다시 풀기</button>
+            <button type="button" class="btn" id="btnResultLearn">카드 보기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p class="privacy-note">🔒 진도는 이 기기 브라우저에만 저장돼요 · 로그인 없음 · 서버 없음</p>
+    <p class="source-note">급수 배정한자: 한국어문회 기준(2026.10 확인) · 천자문 250구 · 획순 데이터: Hanzi Writer (hanzi-writer-data)</p>
+    <button type="button" class="link-btn" id="btnReset">진도 초기화</button>
+  </footer>
+
+  <!-- 글자 상세 -->
+  <dialog id="studyDialog" class="study-dialog" aria-labelledby="detailName">
+    <div class="dialog-card" id="dialogCard">
+      <button type="button" class="dialog-close" id="dialogClose" aria-label="닫기">✕</button>
+      <div class="detail-grid">
+        <div class="detail-visual">
+          <div class="practice-grid detail-grid-bg">
+            <div class="writer-target" id="detailWriter"></div>
+            <div class="fallback-glyph" id="detailFallbackGlyph" aria-hidden="true"></div>
+          </div>
+          <p class="writer-error" id="detailWriterError" hidden></p>
+          <div class="detail-visual-actions">
+            <button type="button" class="btn small" id="detailDemoBtn">▶ 획순 시범 보기</button>
+            <button type="button" class="btn small" id="detailSpeakBtn">🔊 음성 듣기</button>
+          </div>
+        </div>
+        <div class="detail-info">
+          <div class="detail-topline">
+            <span class="tz-badge" id="detailTz" hidden></span>
+            <span class="status-chip" id="detailStatus"></span>
+          </div>
+          <h2 class="detail-name" id="detailName"></h2>
+          <div class="detail-meta" id="detailMeta"></div>
+          <div class="detail-words-wrap">
+            <h3>대표 단어</h3>
+            <ul class="detail-words" id="detailWords"></ul>
+          </div>
+          <div class="detail-tz-verse" id="detailTzVerse" hidden></div>
+          <div class="detail-nav">
+            <button type="button" class="btn" id="detailPrev">‹ 이전</button>
+            <button type="button" class="btn master-btn" id="detailMaster">외웠어요!</button>
+            <button type="button" class="btn" id="detailNext">다음 ›</button>
+          </div>
+          <p class="detail-index" id="detailIndex"></p>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="noscript-note">이 한자 공부방은 JavaScript가 필요해요. 브라우저 설정에서 JavaScript를 켜 주세요.</p></noscript>
+</body>
+</html>
