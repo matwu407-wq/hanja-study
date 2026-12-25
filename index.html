@@ -4,8 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>천자문 한자 공부방</title>
-  <meta name="description" content="9급·8급·7급 한자를 카드로 배우고, 획순 받아쓰기와 4지선다 문제로 익히는 한자 공부방. 진도는 내 브라우저에만 저장돼요." />
+  <meta name="description" content="9급·8급·7급·중등 900자 한자를 카드로 배우고, 획순 받아쓰기와 4지선다 문제로 익히는 한자 공부방. 진도는 내 브라우저에만 저장돼요." />
   <meta name="theme-color" content="#faf8f3" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="한자 공부방" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -47,6 +51,18 @@
       </button>
     </div>
     <p class="grade-subtitle" id="gradeSubtitle"></p>
+
+    <!-- 중등 900자 전용: 묶음 선택 + 검색 -->
+    <section class="mid-filters" id="midFilters" aria-label="중등 한자 묶음·검색" hidden>
+      <div class="mid-search-row">
+        <span class="mid-search-icon" aria-hidden="true">🔎</span>
+        <label class="visually-hidden" for="midSearch">중등 한자 검색</label>
+        <input type="search" id="midSearch" class="mid-search" placeholder="훈·음·한자·단어로 찾기 (예: 사랑, 애, 愛)" autocomplete="off" enterkeyhint="search" />
+        <button type="button" class="btn small" id="midSearchClear" hidden>지우기</button>
+      </div>
+      <div class="chunk-strip" id="chunkStrip" role="group" aria-label="50자씩 묶음 보기"></div>
+      <p class="mid-status" id="midStatus"></p>
+    </section>
 
     <!-- ① 모양·이름 배우기 -->
     <section id="viewLearn" class="view" aria-labelledby="learnHeading">
@@ -101,6 +117,7 @@
               <button type="button" class="btn" id="btnDemo">▶ 시범 보기</button>
               <button type="button" class="btn" id="btnHint">힌트 1획</button>
               <button type="button" class="btn" id="btnRetry">지우고 다시 쓰기</button>
+              <button type="button" class="btn" id="btnShuffleWrite">🔀 순서 섞기</button>
               <button type="button" class="btn" id="btnGuide" aria-pressed="true">가이드 ON</button>
               <button type="button" class="btn" id="btnSpeakWrite">🔊 들려주기</button>
             </div>
@@ -125,7 +142,7 @@
         <div class="view-head">
           <h2 id="quizHeading">객관식 문제</h2>
         </div>
-        <p class="view-hint">현재 탭의 한자에서 10문제가 나와요. 맞히면 초록, 틀리면 빨강으로 바로 알려 드려요.</p>
+        <p class="view-hint">지금 고른 범위에서 10문제가 나와요. 탭에 들어올 때마다 문제와 보기 순서가 새로 섞이고, 맞히면 초록·틀리면 빨강으로 바로 알려 드려요.</p>
 
         <div class="quiz-type-row">
           <span class="row-label">문제 유형</span>
@@ -149,6 +166,7 @@
         <div class="quiz-progress-row">
           <span id="quizCounter">문제 1 / 10</span>
           <span id="quizScoreLive">맞힌 문제 0 · 연속 0</span>
+          <button type="button" class="btn small quiz-settings-btn" id="btnQuizBackToStart">⚙ 문제 설정</button>
         </div>
         <div class="quiz-card">
           <p class="quiz-ask" id="quizAsk"></p>
@@ -179,7 +197,7 @@
 
   <footer class="site-footer">
     <p class="privacy-note">🔒 진도는 이 기기 브라우저에만 저장돼요 · 로그인 없음 · 서버 없음</p>
-    <p class="source-note">급수 배정한자: 한국어문회 기준(2026.10 확인) · 천자문 250구 · 획순 데이터: Hanzi Writer (hanzi-writer-data)</p>
+    <p class="source-note">급수 배정한자: 한국어문회 기준(2026.10 확인) · 중등: 교육부 중학교 한문 교육용 기초한자 900자 · 천자문 250구 · 획순 데이터: Hanzi Writer (hanzi-writer-data)</p>
     <button type="button" class="link-btn" id="btnReset">진도 초기화</button>
   </footer>
 

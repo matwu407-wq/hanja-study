@@ -4,7 +4,11 @@
 
   var DATA = window.HANJA_DATA;
   var STORAGE_KEY = 'hanja_study_standalone_v1';
-  var GRADES = ['g9', 'g8', 'g7'];
+  var GRADES = ['g9', 'g8', 'g7', 'gm'];
+  var CHUNK_SIZE = 50;
+  var CHUNK_COUNT = 18;
+  // 중등 900자(data-middle.js)는 '중등' 탭을 처음 누를 때 지연 로딩합니다.
+  var MIDDLE_STUB = { id: 'gm', name: '중등', subtitle: '교육부 중학교 한문 교육용 기초한자 900자 (50자씩 18묶음)', chars: [] };
   var MODES = [
     { id: 'learn', label: '① 모양·이름 배우기' },
     { id: 'write', label: '② 획순 받아쓰기' },
@@ -12,6 +16,12 @@
   ];
   var HW_DATA_BASE = 'https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0/';
   var FALLBACK = (DATA && DATA.meta && DATA.meta.hanziFallback) || {};
+  function mergeFallback(map) {
+    if (!map) return;
+    for (var k in map) {
+      if (Object.prototype.hasOwnProperty.call(map, k) && !FALLBACK[k]) FALLBACK[k] = map[k];
+    }
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -40,10 +50,13 @@
       activeGrade: 'g9',
       activeMode: 'learn',
       tzOnly: false,
+      gmChunk: 1,
+      gmQuery: '',
       grades: {
         g9: freshGradeState(),
         g8: freshGradeState(),
-        g7: freshGradeState()
+        g7: freshGradeState(),
+        gm: freshGradeState()
       }
     };
   }
@@ -56,9 +69,12 @@
     try {
       var p = JSON.parse(raw);
       if (!p || typeof p !== 'object') return base;
-      if (DATA.grades[p.activeGrade]) base.activeGrade = p.activeGrade;
+      if (GRADES.indexOf(p.activeGrade) >= 0) base.activeGrade = p.activeGrade;
       if (['learn', 'write', 'quiz'].indexOf(p.activeMode) >= 0) base.activeMode = p.activeMode;
       base.tzOnly = !!p.tzOnly;
+      var ch = Number(p.gmChunk);
+      if (isFinite(ch) && ch >= 0 && ch <= CHUNK_COUNT && Math.floor(ch) === ch) base.gmChunk = ch;
+      if (typeof p.gmQuery === 'string') base.gmQuery = p.gmQuery.slice(0, 40);
       GRADES.forEach(function (g) {
         var src = (p.grades && p.grades[g]) || {};
         var dst = base.grades[g];
@@ -91,18 +107,98 @@
 
   var state = loadState();
 
-  function gradeData(g) { return DATA.grades[g || state.activeGrade]; }
-  function gs(g) { return state.grades[g || state.activeGrade]; }
+  function hasGrade(g) { return !!(DATA.grades && DATA.grades[g]); }
+  function gradeData(g) {
+    var id = g || state.activeGrade;
+    if (DATA.grades && DATA.grades[id]) return DATA.grades[id];
+    if (id === 'gm') return MIDDLE_STUB;
+    return DATA.grades.g9;
+  }
+  function gs(g) {
+    var id = g || state.activeGrade;
+    if (!state.grades[id]) state.grades[id] = freshGradeState();
+    return state.grades[id];
+  }
+  function normQuery(q) { return String(q || '').trim().toLowerCase(); }
+  function charMatches(c, q) {
+    if (!q) return true;
+    var raw = String(q).trim();
+    if (c.hanja.indexOf(raw) >= 0) return true;
+    if ((c.hun || '').toLowerCase().indexOf(q) >= 0) return true;
+    if ((c.eum || '').toLowerCase().indexOf(q) >= 0) return true;
+    if ((c.hunEum || '').toLowerCase().indexOf(q) >= 0) return true;
+    var words = c.words || [];
+    for (var i = 0; i < words.length; i++) {
+      if ((words[i][0] || '').indexOf(raw) >= 0) return true;
+      if ((words[i][1] || '').toLowerCase().indexOf(q) >= 0) return true;
+    }
+    return false;
+  }
+  function matchScore(c, q, raw) {
+    if (c.hanja === raw) return 0;
+    if (c.hanja.indexOf(raw) >= 0) return 1;
+    var hun = (c.hun || '').toLowerCase();
+    var eum = (c.eum || '').toLowerCase();
+    if (hun === q || eum === q) return 2;
+    if (hun.indexOf(q) >= 0 || eum.indexOf(q) >= 0 || (c.hunEum || '').toLowerCase().indexOf(q) >= 0) return 3;
+    return 4; // 단어(예시 단어)에서 걸린 경우
+  }
   function activeChars() {
-    var chars = gradeData().chars;
-    return state.tzOnly ? chars.filter(function (c) { return !!c.tz; }) : chars;
+    var gd = gradeData();
+    var chars = gd.chars || [];
+    if (state.activeGrade === 'gm' && chars.length) {
+      var q = normQuery(state.gmQuery);
+      if (q) {
+        var raw = String(state.gmQuery || '').trim();
+        var scored = [];
+        for (var k = 0; k < chars.length; k++) {
+          var c = chars[k];
+          if (charMatches(c, q)) scored.push({ c: c, i: k, s: matchScore(c, q, raw) });
+        }
+        scored.sort(function (a, b) { return a.s - b.s || a.i - b.i; });
+        chars = scored.map(function (x) { return x.c; });
+      } else if (state.gmChunk > 0) {
+        chars = chars.slice((state.gmChunk - 1) * CHUNK_SIZE, state.gmChunk * CHUNK_SIZE);
+      }
+    }
+    if (state.tzOnly) chars = chars.filter(function (c) { return !!c.tz; });
+    return chars;
   }
   function findChar(ch) {
-    var chars = gradeData().chars;
+    var chars = gradeData().chars || [];
     for (var i = 0; i < chars.length; i++) {
       if (chars[i].hanja === ch) return chars[i];
     }
     return null;
+  }
+
+  /* ---------------- 중등 900자 지연 로딩 ---------------- */
+  var middleLoad = null;
+  function ensureMiddle() {
+    if (hasGrade('gm')) return Promise.resolve(DATA.grades.gm);
+    if (middleLoad) return middleLoad;
+    middleLoad = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'data-middle.js';
+      s.async = true;
+      s.onload = function () {
+        if (window.HANJA_MIDDLE && window.HANJA_MIDDLE.grade && window.HANJA_MIDDLE.grade.chars) {
+          DATA.grades.gm = window.HANJA_MIDDLE.grade;
+          mergeFallback(window.HANJA_MIDDLE.meta && window.HANJA_MIDDLE.meta.hanziFallback);
+          resolve(DATA.grades.gm);
+        } else {
+          middleLoad = null;
+          reject(new Error('bad middle data'));
+        }
+      };
+      s.onerror = function () {
+        middleLoad = null;
+        if (s.parentNode) s.parentNode.removeChild(s);
+        reject(new Error('middle data load failed'));
+      };
+      document.head.appendChild(s);
+    });
+    return middleLoad;
   }
   function emptyGradeState() { return freshGradeState(); }
 
@@ -111,13 +207,13 @@
   var detail = { writer: null, token: 0 };
 
   var write = {
-    index: 0, guide: true, writer: null, char: null,
+    index: 0, pos: 0, order: [], orderKey: '', guide: true, writer: null, char: null,
     total: 0, current: 0, mistakes: 0, token: 0, completed: false
   };
 
   var quiz = {
     type: 'mix', items: [], idx: 0, correct: 0, streak: 0,
-    bestStreak: 0, answered: false, retry: false
+    bestStreak: 0, answered: false, retry: false, lastSig: ''
   };
 
   /* ---------------- hanzi-writer data loader ---------------- */
@@ -176,12 +272,13 @@
   /* ---------------- chrome rendering ---------------- */
   function renderGradeTabs() {
     var html = GRADES.map(function (g) {
-      var gd = DATA.grades[g];
+      var gd = (DATA.grades && DATA.grades[g]) || (g === 'gm' ? MIDDLE_STUB : DATA.grades.g9);
+      var count = (gd.chars && gd.chars.length) || (g === 'gm' ? 900 : 0);
       var active = g === state.activeGrade;
       return '<button type="button" class="grade-tab' + (active ? ' active' : '') +
         '" role="tab" aria-selected="' + (active ? 'true' : 'false') +
         '" data-grade="' + g + '">' + escapeHtml(gd.name) +
-        ' <small>' + gd.chars.length + '자</small></button>';
+        ' <small>' + count + '자</small></button>';
     }).join('');
     $('gradeTabs').innerHTML = html;
   }
@@ -238,7 +335,7 @@
   }
 
   function tzChars() {
-    return gradeData().chars.filter(function (c) { return !!c.tz; });
+    return (gradeData().chars || []).filter(function (c) { return !!c.tz; });
   }
 
   function updateTzToggle() {
@@ -247,11 +344,65 @@
     $('tzToggleLabel').textContent = state.tzOnly ? '천자문 글자만 보는 중' : '천자문 글자만';
   }
 
+  function chunkLabel(n) { return ((n - 1) * CHUNK_SIZE + 1) + '~' + (n * CHUNK_SIZE); }
+
+  function middleScopeLabel() {
+    var q = String(state.gmQuery || '').trim();
+    if (q) return '검색 "' + q + '"';
+    if (state.gmChunk > 0) return chunkLabel(state.gmChunk) + ' 묶음';
+    return '전체 900자';
+  }
+
+  function renderMiddleFilters() {
+    var box = $('midFilters');
+    if (!box) return;
+    var isMid = state.activeGrade === 'gm';
+    box.hidden = !isMid;
+    if (!isMid) return;
+    var loaded = hasGrade('gm');
+    var input = $('midSearch');
+    if (input && input.value !== state.gmQuery) input.value = state.gmQuery;
+    var clearBtn = $('midSearchClear');
+    if (clearBtn) clearBtn.hidden = !state.gmQuery;
+
+    var q = String(state.gmQuery || '').trim();
+    var html = '<button type="button" class="chunk-btn' + (state.gmChunk === 0 && !q ? ' active' : '') +
+      '" data-chunk="0" aria-pressed="' + (state.gmChunk === 0 && !q ? 'true' : 'false') + '">전체 900</button>';
+    for (var n = 1; n <= CHUNK_COUNT; n++) {
+      var on = state.gmChunk === n && !q;
+      html += '<button type="button" class="chunk-btn' + (on ? ' active' : '') +
+        '" data-chunk="' + n + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + chunkLabel(n) + '</button>';
+    }
+    $('chunkStrip').innerHTML = html;
+    $('chunkStrip').classList.toggle('searching', !!q);
+
+    var status = $('midStatus');
+    if (!loaded) {
+      status.textContent = '중등 900자 데이터를 불러오는 중…';
+      return;
+    }
+    var list = activeChars();
+    var tzNote = state.tzOnly ? ' (천자문 글자만 ' + list.length + '자)' : '';
+    if (q) {
+      status.textContent = '검색 "' + q + '" · 결과 ' + list.length + '자' + tzNote + ' · 전체 900자에서 찾았어요';
+    } else if (state.gmChunk > 0) {
+      status.textContent = chunkLabel(state.gmChunk) + ' 묶음 · ' + list.length + '자' + tzNote;
+    } else {
+      status.textContent = '전체 900자 · ' + list.length + '자' + tzNote;
+    }
+  }
+
   function renderGradeSubtitle() {
     var gd = gradeData();
     var list = activeChars();
-    $('gradeSubtitle').textContent = gd.subtitle + ' · ' +
-      (state.tzOnly ? '천자문 글자 ' + list.length + '자만 보는 중' : '전체 ' + gd.chars.length + '자');
+    var tail;
+    if (state.activeGrade === 'gm') {
+      if (!hasGrade('gm')) tail = '불러오는 중…';
+      else tail = middleScopeLabel() + ' · ' + list.length + '자' + (state.tzOnly ? ' (천자문 글자만)' : '');
+    } else {
+      tail = state.tzOnly ? '천자문 글자 ' + list.length + '자만 보는 중' : '전체 ' + ((gd.chars && gd.chars.length) || 0) + '자';
+    }
+    $('gradeSubtitle').textContent = gd.subtitle + ' · ' + tail;
   }
 
   function showCurrentView() {
@@ -266,6 +417,7 @@
     renderModeTabs();
     renderHeader();
     updateTzToggle();
+    renderMiddleFilters();
     renderGradeSubtitle();
     showCurrentView();
   }
@@ -296,8 +448,12 @@
         '<span class="card-status"><i class="dot ' + st + '"></i>' + labels[st] + '</span>' +
         '</button>';
     }).join('');
-    $('learnEmpty').hidden = list.length > 0;
-    $('learnEmpty').textContent = list.length ? '' : '조건에 맞는 글자가 없어요.';
+    var empty = $('learnEmpty');
+    empty.hidden = list.length > 0;
+    if (list.length) empty.textContent = '';
+    else if (state.activeGrade === 'gm' && !hasGrade('gm')) empty.textContent = '중등 900자 데이터를 불러오는 중…';
+    else if (state.activeGrade === 'gm' && String(state.gmQuery || '').trim()) empty.textContent = '검색 결과가 없어요. 다른 훈·음·한자로 찾아보세요.';
+    else empty.textContent = '조건에 맞는 글자가 없어요.';
   }
 
   /* ---------------- detail dialog ---------------- */
@@ -511,7 +667,11 @@
   function renderWriteStrip() {
     var list = activeChars();
     var s = gs();
-    var html = list.map(function (c, i) {
+    var order = (write.order && write.order.length === list.length)
+      ? write.order
+      : list.map(function (_, k) { return k; });
+    var html = order.map(function (i) {
+      var c = list[i];
       var done = s.dictDone.indexOf(c.hanja) >= 0;
       var cls = 'strip-chip' + (i === write.index ? ' active' : '') +
         (done ? ' done' : '') + (c.tz ? ' tz' : '');
@@ -530,48 +690,103 @@
     }
   }
 
-  function renderWritePrompt(c) {
-    if (write.guide) {
-      $('writeQuestion').innerHTML = '<span class="write-char-hint">' + c.hanja + '</span>' +
-        '<span class="write-name">' + escapeHtml(c.hunEum) + '</span>';
-      $('writeInstruction').textContent = '옅은 글씨를 따라 획순대로 써 보세요. 틀린 획은 빨갛게 알려 드려요.';
-    } else {
-      $('writeQuestion').innerHTML = '<span class="write-name big">' + escapeHtml(c.hunEum) + '</span>' +
-        '<span class="write-secret">한자는 무엇일까요? 직접 써 보세요</span>';
-      $('writeInstruction').textContent = '훈·음을 보고 획순대로 직접 써 보세요. 틀린 획은 빨갛게 알려 드려요.';
+  /* 글자 출제 순서: 들어올 때·범위를 바꿀 때마다 Fisher–Yates 로 새로 섞고, 이전 순서와 첫 글자가 겹치지 않게 한다. */
+  function writePoolKey(list) {
+    return state.activeGrade + '|' + (state.tzOnly ? '1' : '0') + '|' + state.gmChunk + '|' +
+      normQuery(state.gmQuery) + '|' + list.length + '|' +
+      (list[0] ? list[0].hanja : '') + '|' + (list[list.length - 1] ? list[list.length - 1].hanja : '');
+  }
+  function sameIntOrder(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  function nextWriteOrder(list, key) {
+    var idxs = list.map(function (_, i) { return i; });
+    var n = idxs.length;
+    if (n <= 1) return idxs;
+    var prev = write.order, prevKey = write.orderKey;
+    var out = shuffle(idxs);
+    if (prevKey === key && prev && prev.length === n) {
+      var tries = 0;
+      while (tries < 30 && (sameIntOrder(out, prev) || out[0] === prev[0])) {
+        out = shuffle(idxs);
+        tries++;
+      }
     }
+    return out;
+  }
+  function loadWritePosition(pos) {
+    var list = activeChars();
+    if (!list.length) return;
+    var key = writePoolKey(list);
+    if (write.orderKey !== key || !write.order || write.order.length !== list.length) {
+      write.order = nextWriteOrder(list, key);
+      write.orderKey = key;
+    }
+    var n = write.order.length;
+    var p = ((pos % n) + n) % n;
+    write.pos = p;
+    loadWriteChar(write.order[p], p);
   }
 
-  function applyGuideChange() {
-    syncWriteGuideUI();
-    if (write.char) renderWritePrompt(write.char);
-    if (write.writer) {
-      try {
-        if (write.guide) write.writer.showOutline({ duration: 150 });
-        else write.writer.hideOutline({ duration: 150 });
-      } catch (e) { /* ignore */ }
-    }
+  function showWriteEmpty() {
+    write.order = [];
+    write.orderKey = writePoolKey([]);
+    write.char = null;
+    write.token++;
+    if (write.writer) { try { write.writer.cancelQuiz(); } catch (e) { /* ignore */ } write.writer = null; }
+    $('writeCanvas').innerHTML = '';
+    $('writePos').textContent = '0 / 0';
+    $('writeQuestion').innerHTML = '';
+    $('writeInstruction').textContent = '';
+    $('writeStrokeProgress').textContent = '0 / 0획';
+    $('writeMistakes').textContent = '0회';
+    $('writeStrip').innerHTML = '';
+    hideWriteResult();
+    clearGridFx();
+    setWriteMessage('조건에 맞는 글자가 없어요.', 'bad');
   }
 
   function enterWrite() {
     var list = activeChars();
-    if (!list.length) return;
-    var idx = 0;
-    if (write.char) {
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].hanja === write.char.hanja) { idx = i; break; }
-      }
-    }
-    write.index = idx;
+    if (!list.length) { showWriteEmpty(); return; }
+    var key = writePoolKey(list);
+    write.order = nextWriteOrder(list, key);
+    write.orderKey = key;
     syncWriteGuideUI();
-    loadWriteChar(idx);
+    loadWritePosition(0);
   }
 
-  function loadWriteChar(index) {
+  function shuffleWriteNow() {
+    var list = activeChars();
+    if (!list.length) return;
+    var key = writePoolKey(list);
+    write.order = nextWriteOrder(list, key);
+    write.orderKey = key;
+    syncWriteGuideUI();
+    loadWritePosition(0);
+    toast('글자 순서를 새로 섞었어요.');
+  }
+
+  function loadWriteChar(index, pos) {
     var list = activeChars();
     if (!list.length) return;
     var n = list.length;
     var i = ((index % n) + n) % n;
+    if (!write.order || write.order.length !== n) {
+      write.order = nextWriteOrder(list, writePoolKey(list));
+      write.orderKey = writePoolKey(list);
+    }
+    if (typeof pos !== 'number') {
+      pos = write.order.indexOf(i);
+      if (pos < 0) {
+        write.order = nextWriteOrder(list, writePoolKey(list));
+        write.orderKey = writePoolKey(list);
+        pos = write.order.indexOf(i);
+      }
+    }
+    write.pos = pos < 0 ? 0 : pos;
     write.index = i;
     var c = list[i];
     var token = ++write.token;
@@ -586,7 +801,8 @@
     write.completed = false;
     write.total = c.strokes; // provisional until writer data arrives
 
-    $('writePos').textContent = (i + 1) + ' / ' + n + ' · ' + gradeData().name;
+    $('writePos').textContent = (write.pos + 1) + ' / ' + n + ' · ' + gradeData().name +
+      (state.activeGrade === 'gm' ? ' · ' + middleScopeLabel() : '');
     renderWritePrompt(c);
     $('writeStrokeProgress').textContent = '0 / ' + write.total + '획';
     $('writeMistakes').textContent = '0회';
@@ -636,6 +852,29 @@
       if (token !== write.token) return;
       setWriteMessage('획순 데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', 'bad');
     });
+  }
+
+  function renderWritePrompt(c) {
+    if (write.guide) {
+      $('writeQuestion').innerHTML = '<span class="write-char-hint">' + c.hanja + '</span>' +
+        '<span class="write-name">' + escapeHtml(c.hunEum) + '</span>';
+      $('writeInstruction').textContent = '옅은 글씨를 따라 획순대로 써 보세요. 틀린 획은 빨갛게 알려 드려요.';
+    } else {
+      $('writeQuestion').innerHTML = '<span class="write-name big">' + escapeHtml(c.hunEum) + '</span>' +
+        '<span class="write-secret">한자는 무엇일까요? 직접 써 보세요</span>';
+      $('writeInstruction').textContent = '훈·음을 보고 획순대로 직접 써 보세요. 틀린 획은 빨갛게 알려 드려요.';
+    }
+  }
+
+  function applyGuideChange() {
+    syncWriteGuideUI();
+    if (write.char) renderWritePrompt(write.char);
+    if (write.writer) {
+      try {
+        if (write.guide) write.writer.showOutline({ duration: 150 });
+        else write.writer.hideOutline({ duration: 150 });
+      } catch (e) { /* ignore */ }
+    }
   }
 
   function startWriteQuiz(token) {
@@ -789,8 +1028,10 @@
     }
 
     var best = s.quizBest;
-    var tzNote = state.tzOnly ? ' · 천자문 글자 ' + activeChars().length + '자에서 출제' : '';
-    $('quizBest').textContent = (best == null ? '아직 퀴즈를 풀지 않았어요.' : '이번 급수 최고점: ' + best + ' / 10') + tzNote;
+    var scopeNote = '';
+    if (state.activeGrade === 'gm') scopeNote = ' · ' + middleScopeLabel() + ' ' + activeChars().length + '자에서 출제';
+    else if (state.tzOnly) scopeNote = ' · 천자문 글자 ' + activeChars().length + '자에서 출제';
+    $('quizBest').textContent = (best == null ? '아직 퀴즈를 풀지 않았어요.' : '이번 급수 최고점: ' + best + ' / 10') + scopeNote;
   }
 
   function makeQuestion(entry, pool) {
@@ -816,6 +1057,12 @@
     return { entry: entry, qType: qType, options: opts, answer: opts.indexOf(entry), userCorrect: null };
   }
 
+  function quizSignature(items) {
+    return items.map(function (q) {
+      return q.entry.hanja + ':' + q.options.map(function (o) { return o.hanja; }).join(',');
+    }).join('|');
+  }
+
   function startQuizRound(opts) {
     opts = opts || {};
     var gd = gradeData();
@@ -829,13 +1076,23 @@
     }
     if (!pool.length) {
       toast('출제할 글자가 없어요.');
+      resetQuizToStart();
       return;
     }
     var n = Math.min(10, pool.length);
-    var picked = shuffle(pool).slice(0, n);
     var base = activeChars();
-    var distractorPool = (!retry && base.length >= 4) ? base : gd.chars;
-    quiz.items = picked.map(function (entry) { return makeQuestion(entry, distractorPool); });
+    var distractorPool = (!retry && base.length >= 4) ? base : (gd.chars || []);
+    if (!distractorPool || distractorPool.length < 4) distractorPool = gd.chars || pool;
+    // 문제 순서·보기 순서를 Fisher–Yates 로 새로 섞고, 이전 라운드와 완전히 같은 순서는 피한다.
+    var items, sig, tries = 0;
+    do {
+      var picked = shuffle(pool).slice(0, n);
+      items = picked.map(function (entry) { return makeQuestion(entry, distractorPool); });
+      sig = quizSignature(items);
+      tries++;
+    } while (!retry && sig === quiz.lastSig && tries < 30);
+    if (!retry) quiz.lastSig = sig;
+    quiz.items = items;
     quiz.idx = 0;
     quiz.correct = 0;
     quiz.streak = 0;
@@ -1004,18 +1261,55 @@
     renderQuizStart();
   }
 
+  /* ③ 객관식 문제 탭에 들어올 때마다(페이지 진입·급수/묶음 변경·모드 전환) 새 라운드를 무작위로 시작한다. */
   function enterQuiz() {
-    resetQuizToStart();
     syncQuizTypeUI();
+    if (!activeChars().length) { resetQuizToStart(); return; }
+    startQuizRound({ retry: false });
   }
 
   /* ---------------- transitions ---------------- */
-  function onGradeChange(g) {
-    if (g === state.activeGrade || !DATA.grades[g]) return;
-    state.activeGrade = g;
-    saveState();
+  function resetWriteOrderState() {
     write.char = null;
     write.index = 0;
+    write.pos = 0;
+    write.order = [];
+    write.orderKey = '';
+  }
+
+  function onGradeChange(g) {
+    if (g === state.activeGrade || GRADES.indexOf(g) < 0) return;
+    if (g === 'gm' && !hasGrade('gm')) {
+      var prev = state.activeGrade;
+      state.activeGrade = 'gm';
+      saveState();
+      resetWriteOrderState();
+      write.token++;
+      if ($('studyDialog').open) $('studyDialog').close();
+      renderChrome();
+      renderLearnGrid();
+      ensureMiddle().then(function () {
+        if (state.activeGrade !== 'gm') return;
+        resetWriteOrderState();
+        renderChrome();
+        if (state.activeMode === 'write') enterWrite();
+        else if (state.activeMode === 'quiz') enterQuiz();
+        else renderLearnGrid();
+      }).catch(function () {
+        state.activeGrade = prev;
+        saveState();
+        renderChrome();
+        if (state.activeMode === 'write') enterWrite();
+        else if (state.activeMode === 'quiz') enterQuiz();
+        else renderLearnGrid();
+        toast('중등 한자 데이터를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.');
+      });
+      return;
+    }
+    state.activeGrade = g;
+    saveState();
+    resetWriteOrderState();
+    write.token++;
     if ($('studyDialog').open) $('studyDialog').close();
     renderChrome();
     if (state.activeMode === 'write') enterWrite();
@@ -1027,6 +1321,7 @@
     var ok = MODES.some(function (x) { return x.id === m; });
     if (!ok) return;
     state.activeMode = m;
+    if (m !== 'write') write.token++;
     saveState();
     renderModeTabs();
     showCurrentView();
@@ -1039,6 +1334,7 @@
     state.tzOnly = !state.tzOnly;
     saveState();
     updateTzToggle();
+    renderMiddleFilters();
     renderGradeSubtitle();
     if (state.activeMode === 'write') enterWrite();
     else if (state.activeMode === 'quiz') enterQuiz();
@@ -1046,18 +1342,52 @@
     toast(state.tzOnly ? '천자문에 나오는 글자만 보여 드려요.' : '전체 글자를 보여 드려요.');
   }
 
+  /* 중등 묶음/검색이 바뀌면 현재 보고 있는 화면을 새로 그린다(받아쓰기는 새 순서, 퀴즈는 새 라운드). */
+  function applyMiddleFilterChange() {
+    saveState();
+    resetWriteOrderState();
+    write.token++;
+    if ($('studyDialog').open) $('studyDialog').close();
+    renderChrome();
+    if (state.activeMode === 'write') enterWrite();
+    else if (state.activeMode === 'quiz') enterQuiz();
+    else renderLearnGrid();
+  }
+
+  var searchTimer = null;
+  function onMiddleSearchInput() {
+    var val = $('midSearch').value || '';
+    state.gmQuery = val.slice(0, 40);
+    $('midSearchClear').hidden = !state.gmQuery;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () { applyMiddleFilterChange(); }, 140);
+  }
+
+  function onMiddleChunkClick(n) {
+    clearTimeout(searchTimer);
+    state.gmChunk = n;
+    state.gmQuery = '';
+    var input = $('midSearch');
+    if (input) input.value = '';
+    applyMiddleFilterChange();
+  }
+
   function onReset() {
-    var ok = window.confirm('모든 급수의 학습·받아쓰기·퀴즈 기록을 이 브라우저에서 지울까요?\n지운 기록은 되돌릴 수 없어요.');
+    var ok = window.confirm('모든 급수(9급·8급·7급·중등)의 학습·받아쓰기·퀴즈 기록을 이 브라우저에서 지울까요?\n지운 기록은 되돌릴 수 없어요.');
     if (!ok) return;
-    var keep = { activeGrade: state.activeGrade, activeMode: state.activeMode, tzOnly: state.tzOnly };
+    var keep = {
+      activeGrade: state.activeGrade, activeMode: state.activeMode, tzOnly: state.tzOnly,
+      gmChunk: state.gmChunk, gmQuery: state.gmQuery
+    };
     state = defaultState();
     state.activeGrade = keep.activeGrade;
     state.activeMode = keep.activeMode;
     state.tzOnly = keep.tzOnly;
+    state.gmChunk = keep.gmChunk;
+    state.gmQuery = keep.gmQuery;
     saveState();
 
-    write.char = null;
-    write.index = 0;
+    resetWriteOrderState();
     write.writer = null;
     write.token++;
     $('writeCanvas').innerHTML = '';
@@ -1082,6 +1412,22 @@
       onModeChange(b.getAttribute('data-mode'));
     });
     $('tzToggle').addEventListener('click', onTzToggle);
+
+    // 중등 900자: 검색 + 50자 묶음
+    $('midSearch').addEventListener('input', onMiddleSearchInput);
+    $('midSearch').addEventListener('search', onMiddleSearchInput);
+    $('midSearchClear').addEventListener('click', function () {
+      clearTimeout(searchTimer);
+      state.gmQuery = '';
+      $('midSearch').value = '';
+      applyMiddleFilterChange();
+      $('midSearch').focus();
+    });
+    $('chunkStrip').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.chunk-btn') : null;
+      if (!b) return;
+      onMiddleChunkClick(Number(b.getAttribute('data-chunk')));
+    });
 
     $('charGrid').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.char-card') : null;
@@ -1131,6 +1477,7 @@
     });
     $('btnDemo').addEventListener('click', onWriteDemo);
     $('btnHint').addEventListener('click', onWriteHint);
+    $('btnShuffleWrite').addEventListener('click', shuffleWriteNow);
     $('btnRetry').addEventListener('click', function () {
       if (!write.char) return;
       startWriteQuiz(write.token);
@@ -1144,9 +1491,9 @@
     $('btnSpeakWrite').addEventListener('click', function () {
       if (write.char) speak(write.char.hunEum);
     });
-    $('writePrev').addEventListener('click', function () { loadWriteChar(write.index - 1); });
-    $('writeNext').addEventListener('click', function () { loadWriteChar(write.index + 1); });
-    $('btnNextChar').addEventListener('click', function () { loadWriteChar(write.index + 1); });
+    $('writePrev').addEventListener('click', function () { loadWritePosition(write.pos - 1); });
+    $('writeNext').addEventListener('click', function () { loadWritePosition(write.pos + 1); });
+    $('btnNextChar').addEventListener('click', function () { loadWritePosition(write.pos + 1); });
     $('writeStrip').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.strip-chip') : null;
       if (!b) return;
@@ -1162,6 +1509,10 @@
     });
     $('btnQuizStart').addEventListener('click', function () { startQuizRound({ retry: false }); });
     $('btnQuizRetry').addEventListener('click', function () { startQuizRound({ retry: true }); });
+    $('btnQuizBackToStart').addEventListener('click', function () {
+      resetQuizToStart();
+      try { $('quizStart').scrollIntoView({ block: 'start', behavior: 'auto' }); } catch (e) { /* ignore */ }
+    });
     $('quizOptions').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.opt-btn') : null;
       if (!b || b.disabled) return;
@@ -1199,13 +1550,43 @@
     });
   }
 
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    var doReg = function () {
+      try {
+        navigator.serviceWorker.register('./sw.js').catch(function () { /* http 등 미지원 환경 무시 */ });
+      } catch (e) { /* ignore */ }
+    };
+    if (document.readyState === 'complete') doReg();
+    else window.addEventListener('load', doReg);
+  }
+
   function init() {
     renderChrome();
     bindEvents();
     syncQuizTypeUI();
-    if (state.activeMode === 'write') enterWrite();
-    else if (state.activeMode === 'quiz') enterQuiz();
-    else renderLearnGrid();
+    var startView = function () {
+      if (state.activeMode === 'write') enterWrite();
+      else if (state.activeMode === 'quiz') enterQuiz();
+      else renderLearnGrid();
+    };
+    if (state.activeGrade === 'gm' && !hasGrade('gm')) {
+      renderLearnGrid();
+      ensureMiddle().then(function () {
+        if (state.activeGrade !== 'gm') return;
+        resetWriteOrderState();
+        renderChrome();
+        startView();
+      }).catch(function () {
+        state.activeGrade = 'g9';
+        saveState();
+        renderChrome();
+        startView();
+      });
+    } else {
+      startView();
+    }
+    registerServiceWorker();
   }
 
   if (document.readyState === 'loading') {
