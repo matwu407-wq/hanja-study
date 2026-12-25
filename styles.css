@@ -423,8 +423,8 @@ main,
 /* ---------- learn grid ---------- */
 .char-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
 }
 
 .char-card {
@@ -433,8 +433,8 @@ main,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 116px;
-  padding: 12px 6px 9px;
+  min-height: 158px;
+  padding: 18px 10px 14px;
   border: 1.5px solid var(--line);
   border-radius: 16px;
   background: var(--card);
@@ -451,27 +451,27 @@ main,
 
 .card-glyph {
   font-family: var(--serif);
-  font-size: clamp(2.05rem, 5vw, 2.55rem);
+  font-size: clamp(3.1rem, 6vw, 4rem);
   font-weight: 500;
   line-height: 1.1;
   color: var(--ink);
 }
 .card-name {
-  margin-top: 4px;
+  margin-top: 8px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 1.08rem;
+  font-weight: 700;
   color: var(--ink-soft);
   white-space: nowrap;
 }
 .card-status {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 5px;
-  font-size: 0.68rem;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: 0.86rem;
   color: var(--ink-mute);
 }
 .st-done .card-status { color: var(--jade); font-weight: 700; }
@@ -479,13 +479,13 @@ main,
 
 .card-tz {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 19px;
-  height: 19px;
+  top: 9px;
+  right: 9px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--crimson);
   color: #fff8f2;
   font-family: var(--serif);
@@ -1229,30 +1229,30 @@ main,
   .detail-visual { align-items: center; }
   .detail-info { width: 100%; }
   .detail-topline { padding-right: 0; }
-  .char-grid { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; }
-  .char-card { min-height: 104px; border-radius: 14px; }
-  .card-glyph { font-size: 2rem; }
-  .card-name { font-size: 0.74rem; }
-  .card-status { font-size: 0.64rem; }
-  .dialog-card { padding: 16px; }
-  .quiz-card { padding: 14px; }
-  .quiz-options { gap: 8px; }
-  .opt-btn { min-height: 52px; font-size: 0.9rem; padding: 8px; }
+  .char-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .char-card { min-height: 168px; border-radius: 18px; padding: 20px 10px 16px; }
+  .card-glyph { font-size: 4.1rem; }
+  .card-name { font-size: 1.15rem; margin-top: 8px; }
+  .card-status { font-size: 0.88rem; }
+  .dialog-card { padding: 18px; }
+  .quiz-card { padding: 16px; }
+  .quiz-options { gap: 10px; }
+  .opt-btn { min-height: 60px; font-size: 1.05rem; padding: 10px; }
 }
 
 @media (max-width: 420px) {
   .site-header, main, .site-footer { width: calc(100% - 20px); }
   .stat + .stat { padding-left: 8px; }
-  .stat strong { font-size: 0.92rem; }
-  .grade-tabs { gap: 5px; }
-  .grade-tab { font-size: 0.84rem; min-height: 44px; padding: 8px 4px; gap: 3px; }
-  .grade-tab small { font-size: 0.62rem; }
-  .mode-tab { padding: 8px 10px; font-size: 0.82rem; }
-  .tz-toggle { font-size: 0.78rem; }
+  .stat strong { font-size: 1.06rem; }
+  .grade-tabs { gap: 6px; }
+  .grade-tab { font-size: 0.96rem; min-height: 48px; padding: 8px 4px; gap: 3px; }
+  .grade-tab small { font-size: 0.72rem; }
+  .mode-tab { padding: 10px 11px; font-size: 0.92rem; }
+  .tz-toggle { font-size: 0.88rem; }
   .detail-nav { grid-template-columns: 1fr; }
   .detail-nav .master-btn { order: -1; }
-  .mid-filters { padding: 10px 11px; }
-  .mid-search { font-size: 0.86rem; padding: 8px 9px; }
+  .mid-filters { padding: 12px; }
+  .mid-search { font-size: 1rem; padding: 10px 11px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

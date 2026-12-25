@@ -1,7 +1,7 @@
 /* 천자문 한자 공부방 — Service Worker (정적 앱셸 캐시, network-first)
  * 파일을 고칠 때마다 CACHE_VERSION 을 올리면 예전 캐시가 자동으로 지워집니다.
  */
-const CACHE_VERSION = 'hanja-study-v3';
+const CACHE_VERSION = 'hanja-study-v4';
 const APP_SHELL = [
   './',
   './index.html',
