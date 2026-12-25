@@ -1586,6 +1586,14 @@
     } else {
       startView();
     }
+    var pg = $('practiceGrid');
+    if (pg) {
+      var lockTouchScroll = function (ev) {
+        if (ev.cancelable) ev.preventDefault();
+      };
+      pg.addEventListener('touchstart', lockTouchScroll, { passive: false });
+      pg.addEventListener('touchmove', lockTouchScroll, { passive: false });
+    }
     registerServiceWorker();
   }
 

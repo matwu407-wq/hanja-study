@@ -583,6 +583,11 @@ main,
     linear-gradient(to bottom, transparent calc(50% - 0.7px), #e2d8c8 calc(50% - 0.7px), #e2d8c8 calc(50% + 0.7px), transparent calc(50% + 0.7px));
   overflow: hidden;
   isolation: isolate;
+  touch-action: none;
+  overscroll-behavior: contain;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .practice-grid::before,
 .practice-grid::after {
@@ -597,15 +602,23 @@ main,
   background: linear-gradient(to bottom right, transparent calc(50% - 0.6px), #ece4d6 50%, transparent calc(50% + 0.6px));
 }
 
+.writer-target,
+.writer-target svg,
+.writer-target canvas,
+.writer-target * {
+  touch-action: none;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .writer-target {
   position: absolute;
   inset: 0;
   z-index: 1;
   display: grid;
   place-items: center;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 .fallback-glyph {
